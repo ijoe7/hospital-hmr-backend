@@ -1,6 +1,26 @@
-import { notImplemented } from '../helpers/stub.helpers';
+import { Request, Response } from 'express';
+import { ValidationHelper } from '../helpers/validation.helper';
+import { createErrorResponse } from '../helpers/response.utils';
+import { sendResult } from '../helpers/http.helpers';
+import { recordTriageSchema, RecordTriageDto } from '../dtos/triage.dto';
+import { triageService } from '../services/triage.service';
 
-// Nursing triage: vitals, complaints, priority
-export const recordTriage = notImplemented('Record triage');
-export const getTriageForEncounter = notImplemented('Get triage for encounter');
-export const listTriageQueue = notImplemented('List triage queue');
+export const recordTriage = async (req: Request, res: Response) => {
+  const validation = ValidationHelper.validateObject<RecordTriageDto>(req.body, recordTriageSchema);
+  if (validation.err || !validation.value) {
+    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    return;
+  }
+  const result = await triageService.record(validation.value, req.auth!.staffId);
+  sendResult(res, result, 201, 'Triage recorded — patient queued for consultation');
+};
+
+export const listTriageQueue = async (req: Request, res: Response) => {
+  const result = await triageService.queue();
+  sendResult(res, result);
+};
+
+export const getTriageForEncounter = async (req: Request, res: Response) => {
+  const result = await triageService.getForEncounter(req.params.encounterId as string);
+  sendResult(res, result);
+};

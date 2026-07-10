@@ -6,7 +6,8 @@ import { PaginationOptions, PaginatedResult, buildPaginatedResult } from '../hel
 export class BaseRepository<T extends Document> {
   constructor(protected readonly model: Model<T>) { }
 
-  async create(data: Partial<T>): Promise<Result<T>> {
+  // Accepts plain objects — Mongoose casts string ids to ObjectIds on save
+  async create(data: Record<string, any>): Promise<Result<T>> {
     try {
       const doc = new this.model(data);
       await doc.save();

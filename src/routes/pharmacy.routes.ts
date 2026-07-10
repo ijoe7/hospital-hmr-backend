@@ -8,6 +8,7 @@ const router = Router();
 
 router.use(authenticate);
 
+router.post('/prescriptions', authorize(StaffRole.DOCTOR), pharmacyController.createPrescription);
 router.get('/prescriptions', authorize(StaffRole.PHARMACIST, StaffRole.DOCTOR, StaffRole.CASHIER), pharmacyController.listPrescriptions);
 router.get('/prescriptions/:id', authorize(StaffRole.PHARMACIST, StaffRole.DOCTOR, StaffRole.CASHIER), pharmacyController.getPrescription);
 router.post('/prescriptions/:id/review', authorize(StaffRole.PHARMACIST), pharmacyController.reviewPrescription);

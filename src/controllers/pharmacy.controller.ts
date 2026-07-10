@@ -1,10 +1,82 @@
-import { notImplemented } from '../helpers/stub.helpers';
+import { Request, Response } from 'express';
+import { ValidationHelper } from '../helpers/validation.helper';
+import { createErrorResponse } from '../helpers/response.utils';
+import { sendResult } from '../helpers/http.helpers';
+import {
+  createPrescriptionSchema,
+  reviewPrescriptionSchema,
+  dispenseSchema,
+  createDrugSchema,
+  adjustStockSchema,
+  CreatePrescriptionDto,
+  ReviewPrescriptionDto,
+  DispenseDto,
+  CreateDrugDto,
+  AdjustStockDto
+} from '../dtos/pharmacy.dto';
+import { pharmacyService } from '../services/pharmacy.service';
 
-// Pharmacy: e-prescription → review/pricing → payment gate → dispensing → stock update
-export const listPrescriptions = notImplemented('List prescriptions');
-export const getPrescription = notImplemented('Get prescription');
-export const reviewPrescription = notImplemented('Review prescription');
-export const dispensePrescription = notImplemented('Dispense prescription');
-export const listDrugs = notImplemented('List drugs');
-export const createDrug = notImplemented('Create drug');
-export const updateDrugStock = notImplemented('Update drug stock');
+export const createPrescription = async (req: Request, res: Response) => {
+  const validation = ValidationHelper.validateObject<CreatePrescriptionDto>(req.body, createPrescriptionSchema);
+  if (validation.err || !validation.value) {
+    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    return;
+  }
+  const result = await pharmacyService.createPrescription(validation.value, req.auth!.staffId);
+  sendResult(res, result, 201, 'Prescription created — awaiting pharmacy review');
+};
+
+export const listPrescriptions = async (req: Request, res: Response) => {
+  const result = await pharmacyService.listPrescriptions(req.query);
+  sendResult(res, result);
+};
+
+export const getPrescription = async (req: Request, res: Response) => {
+  const result = await pharmacyService.getPrescription(req.params.id as string);
+  sendResult(res, result);
+};
+
+export const reviewPrescription = async (req: Request, res: Response) => {
+  const validation = ValidationHelper.validateObject<ReviewPrescriptionDto>(req.body, reviewPrescriptionSchema);
+  if (validation.err || !validation.value) {
+    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    return;
+  }
+  const result = await pharmacyService.reviewPrescription(req.params.id as string, validation.value, req.auth!.staffId);
+  sendResult(res, result, 200, 'Prescription priced — invoice awaiting payment at reception');
+};
+
+export const dispensePrescription = async (req: Request, res: Response) => {
+  const validation = ValidationHelper.validateObject<DispenseDto>(req.body || {}, dispenseSchema);
+  if (validation.err) {
+    res.status(400).json(createErrorResponse(validation.err.message));
+    return;
+  }
+  const result = await pharmacyService.dispense(req.params.id as string, req.auth!.staffId, validation.value?.notes);
+  sendResult(res, result, 201, 'Medication dispensed');
+};
+
+export const createDrug = async (req: Request, res: Response) => {
+  const validation = ValidationHelper.validateObject<CreateDrugDto>(req.body, createDrugSchema);
+  if (validation.err || !validation.value) {
+    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    return;
+  }
+  const result = await pharmacyService.createDrug(validation.value);
+  sendResult(res, result, 201, 'Drug added to inventory');
+};
+
+export const listDrugs = async (req: Request, res: Response) => {
+  const result = await pharmacyService.listDrugs(req.query);
+  sendResult(res, result);
+};
+
+export const updateDrugStock = async (req: Request, res: Response) => {
+  const validation = ValidationHelper.validateObject<AdjustStockDto>(req.body, adjustStockSchema);
+  if (validation.err || !validation.value) {
+    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    return;
+  }
+  const result = await pharmacyService.adjustStock(req.params.id as string, validation.value.adjustment);
+  sendResult(res, result, 200, 'Stock updated');
+};

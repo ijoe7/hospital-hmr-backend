@@ -1,9 +1,45 @@
+import { Request, Response } from 'express';
+import { ValidationHelper } from '../helpers/validation.helper';
+import { createErrorResponse } from '../helpers/response.utils';
+import { sendResult } from '../helpers/http.helpers';
+import { createInvoiceSchema, recordPaymentSchema, CreateInvoiceDto, RecordPaymentDto } from '../dtos/billing.dto';
+import { billingService } from '../services/billing.service';
 import { notImplemented } from '../helpers/stub.helpers';
 
-// Billing/cashier: invoices, payments, insurance/HMO claims
-export const createInvoice = notImplemented('Create invoice');
-export const listInvoices = notImplemented('List invoices');
-export const getInvoice = notImplemented('Get invoice');
-export const recordPayment = notImplemented('Record payment');
-export const listPayments = notImplemented('List payments');
+export const createInvoice = async (req: Request, res: Response) => {
+  const validation = ValidationHelper.validateObject<CreateInvoiceDto>(req.body, createInvoiceSchema);
+  if (validation.err || !validation.value) {
+    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    return;
+  }
+  const result = await billingService.createInvoice(validation.value, req.auth!.staffId);
+  sendResult(res, result, 201, 'Invoice created successfully');
+};
+
+export const listInvoices = async (req: Request, res: Response) => {
+  const result = await billingService.listInvoices(req.query);
+  sendResult(res, result);
+};
+
+export const getInvoice = async (req: Request, res: Response) => {
+  const result = await billingService.getInvoice(req.params.id as string);
+  sendResult(res, result);
+};
+
+export const recordPayment = async (req: Request, res: Response) => {
+  const validation = ValidationHelper.validateObject<RecordPaymentDto>(req.body, recordPaymentSchema);
+  if (validation.err || !validation.value) {
+    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    return;
+  }
+  const result = await billingService.recordPayment(req.params.id as string, validation.value, req.auth!.staffId);
+  sendResult(res, result, 201, 'Payment recorded successfully');
+};
+
+export const listPayments = async (req: Request, res: Response) => {
+  const result = await billingService.listPayments(req.query);
+  sendResult(res, result);
+};
+
+// Insurance claims come with the billing deep-dive (phase 3)
 export const submitClaim = notImplemented('Submit insurance claim');

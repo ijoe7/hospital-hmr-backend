@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Result } from '../helpers/result.helpers';
 import { AppError } from '../helpers/http.helpers';
 import { parsePagination, PaginatedResult } from '../helpers/pagination.helper';
@@ -18,7 +19,7 @@ class EncounterService {
   async open(data: OpenEncounterDto, staffId: string): Promise<Result<{ encounter: IEncounter; invoice: IInvoice }>> {
     const patient = await patientRepository.findById(data.patient);
     if (patient.err) return Result.error(patient.err);
-    if (!patient.value) return Result.error(new AppError('Patient not found', 404));
+    if (!patient.value) return Result.error(new AppError('Patient not found', httpStatus.notFound));
 
     const openStatuses = [
       EncounterStatus.REGISTERED,
@@ -30,7 +31,7 @@ class EncounterService {
     const existing = await encounterRepository.findOne({ patient: data.patient, status: { $in: openStatuses } } as any);
     if (existing.err) return Result.error(existing.err);
     if (existing.value) {
-      return Result.error(new AppError('Patient already has an open encounter', 409));
+      return Result.error(new AppError('Patient already has an open encounter', httpStatus.conflict));
     }
 
     const created = await encounterRepository.create({
@@ -77,7 +78,7 @@ class EncounterService {
         .populate('patient', 'hospitalNumber firstName lastName gender dateOfBirth phone allergies bloodGroup')
         .populate('attendingDoctor', 'firstName lastName role')
         .exec();
-      if (!encounter) return Result.error(new AppError('Encounter not found', 404));
+      if (!encounter) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
       return Result.value(encounter);
     } catch (error) {
       return Result.error(error as Error);
@@ -94,14 +95,14 @@ class EncounterService {
   async updateStatus(id: string, status: EncounterStatus): Promise<Result<IEncounter>> {
     const updated = await encounterRepository.updateById(id, { status });
     if (updated.err) return Result.error(updated.err);
-    if (!updated.value) return Result.error(new AppError('Encounter not found', 404));
+    if (!updated.value) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
     return Result.value(updated.value);
   }
 
   async close(id: string): Promise<Result<IEncounter>> {
     const found = await encounterRepository.findById(id);
     if (found.err) return Result.error(found.err);
-    if (!found.value) return Result.error(new AppError('Encounter not found', 404));
+    if (!found.value) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
 
     const updated = await encounterRepository.updateById(id, {
       status: EncounterStatus.CLOSED,
@@ -118,12 +119,12 @@ class EncounterService {
     const found = await encounterRepository.findById(encounterId);
     if (found.err) return Result.error(found.err);
     const encounter = found.value;
-    if (!encounter) return Result.error(new AppError('Encounter not found', 404));
+    if (!encounter) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
     if (encounter.status === EncounterStatus.CLOSED || encounter.status === EncounterStatus.CANCELLED) {
       return Result.error(new AppError('Encounter is closed'));
     }
     if (encounter.consultationPaymentStatus === PaymentStatus.PENDING) {
-      return Result.error(new AppError('Consultation fee has not been paid. Patient should pay at the reception.', 402));
+      return Result.error(new AppError('Consultation fee has not been paid. Patient should pay at the reception.', httpStatus.paymentRequired));
     }
     return Result.value(encounter);
   }

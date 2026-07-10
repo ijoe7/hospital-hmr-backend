@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Result } from '../helpers/result.helpers';
 import { AppError } from '../helpers/http.helpers';
 import { generateInvoiceNumber } from '../helpers/hospitalNumber.helper';
@@ -60,7 +61,7 @@ class BillingService {
     const found = await invoiceRepository.findById(invoiceId);
     if (found.err) return Result.error(found.err);
     const invoice = found.value;
-    if (!invoice) return Result.error(new AppError('Invoice not found', 404));
+    if (!invoice) return Result.error(new AppError('Invoice not found', httpStatus.notFound));
 
     if (invoice.status === InvoiceStatus.PAID) return Result.error(new AppError('Invoice is already fully paid'));
     if (invoice.status === InvoiceStatus.CANCELLED || invoice.status === InvoiceStatus.WAIVED) {
@@ -133,7 +134,7 @@ class BillingService {
   async getInvoice(id: string): Promise<Result<{ invoice: IInvoice; payments: IPayment[] }>> {
     const found = await invoiceRepository.findById(id);
     if (found.err) return Result.error(found.err);
-    if (!found.value) return Result.error(new AppError('Invoice not found', 404));
+    if (!found.value) return Result.error(new AppError('Invoice not found', httpStatus.notFound));
 
     const payments = await paymentRepository.findAll({ invoice: found.value._id });
     if (payments.err) return Result.error(payments.err);

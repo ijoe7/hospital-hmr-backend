@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import bodyParser from 'body-parser';
@@ -25,7 +26,7 @@ morganBody(app, { immediateReqLog: true });
 
 // Health check
 app.get('/health', (req: Request, res: Response) => {
-  res.status(200).json({
+  res.status(httpStatus.ok).json({
     status: 'ok',
     db: mongoose.connection.readyState // 1 = connected
   });
@@ -35,7 +36,7 @@ app.get('/health', (req: Request, res: Response) => {
 app.use('/api', apiRoutes);
 
 app.get('/', (req: Request, res: Response) => {
-  res.status(200).json({
+  res.status(httpStatus.ok).json({
     name: 'Hospital EMR Backend',
     status: 'Running',
     description: 'Backend API for Hospital EMR'

@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Result } from '../helpers/result.helpers';
 import { AppError } from '../helpers/http.helpers';
 import { parsePagination, PaginatedResult } from '../helpers/pagination.helper';
@@ -18,7 +19,7 @@ class LabService {
   async createOrder(data: CreateLabOrderDto, doctorId: string): Promise<Result<ILabOrder>> {
     const encounter = await encounterRepository.findById(data.encounter);
     if (encounter.err) return Result.error(encounter.err);
-    if (!encounter.value) return Result.error(new AppError('Encounter not found', 404));
+    if (!encounter.value) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
 
     const created = await labOrderRepository.create({
       encounter: data.encounter,
@@ -69,7 +70,7 @@ class LabService {
   async getOrder(id: string): Promise<Result<{ order: ILabOrder; result: ILabResult | null }>> {
     const found = await labOrderRepository.findById(id);
     if (found.err) return Result.error(found.err);
-    if (!found.value) return Result.error(new AppError('Lab order not found', 404));
+    if (!found.value) return Result.error(new AppError('Lab order not found', httpStatus.notFound));
 
     const labResult = await labResultRepository.findOne({ labOrder: found.value._id } as any);
     if (labResult.err) return Result.error(labResult.err);
@@ -82,10 +83,10 @@ class LabService {
     const found = await labOrderRepository.findById(orderId);
     if (found.err) return Result.error(found.err);
     const order = found.value;
-    if (!order) return Result.error(new AppError('Lab order not found', 404));
+    if (!order) return Result.error(new AppError('Lab order not found', httpStatus.notFound));
 
     if (order.paymentStatus === PaymentStatus.PENDING) {
-      return Result.error(new AppError('Lab tests have not been paid for. Patient should pay at the reception.', 402));
+      return Result.error(new AppError('Lab tests have not been paid for. Patient should pay at the reception.', httpStatus.paymentRequired));
     }
     if (order.status !== LabOrderStatus.PAID) {
       return Result.error(new AppError(`Cannot collect sample for order in status: ${order.status}`));
@@ -106,7 +107,7 @@ class LabService {
     const found = await labOrderRepository.findById(orderId);
     if (found.err) return Result.error(found.err);
     const order = found.value;
-    if (!order) return Result.error(new AppError('Lab order not found', 404));
+    if (!order) return Result.error(new AppError('Lab order not found', httpStatus.notFound));
 
     if (order.status !== LabOrderStatus.SAMPLE_COLLECTED && order.status !== LabOrderStatus.IN_PROGRESS) {
       return Result.error(new AppError(`Cannot enter results for order in status: ${order.status}`));
@@ -114,7 +115,7 @@ class LabService {
 
     const existing = await labResultRepository.findOne({ labOrder: order._id } as any);
     if (existing.err) return Result.error(existing.err);
-    if (existing.value) return Result.error(new AppError('Results already entered for this order', 409));
+    if (existing.value) return Result.error(new AppError('Results already entered for this order', httpStatus.conflict));
 
     const created = await labResultRepository.create({
       labOrder: order._id,
@@ -140,8 +141,8 @@ class LabService {
     const found = await labResultRepository.findById(resultId);
     if (found.err) return Result.error(found.err);
     const labResult = found.value;
-    if (!labResult) return Result.error(new AppError('Lab result not found', 404));
-    if (labResult.validatedBy) return Result.error(new AppError('Result already validated', 409));
+    if (!labResult) return Result.error(new AppError('Lab result not found', httpStatus.notFound));
+    if (labResult.validatedBy) return Result.error(new AppError('Result already validated', httpStatus.conflict));
 
     const updated = await labResultRepository.updateById(resultId, {
       validatedBy: staffId,
@@ -162,7 +163,7 @@ class LabService {
     const found = await labResultRepository.findById(resultId);
     if (found.err) return Result.error(found.err);
     const labResult = found.value;
-    if (!labResult) return Result.error(new AppError('Lab result not found', 404));
+    if (!labResult) return Result.error(new AppError('Lab result not found', httpStatus.notFound));
     if (!labResult.validatedBy) return Result.error(new AppError('Result has not been validated by the lab yet'));
 
     const updated = await labResultRepository.updateById(resultId, {

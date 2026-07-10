@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Request, Response } from 'express';
 import { ValidationHelper } from '../helpers/validation.helper';
 import { createErrorResponse } from '../helpers/response.utils';
@@ -9,11 +10,11 @@ import { notImplemented } from '../helpers/stub.helpers';
 export const createInvoice = async (req: Request, res: Response) => {
   const validation = ValidationHelper.validateObject<CreateInvoiceDto>(req.body, createInvoiceSchema);
   if (validation.err || !validation.value) {
-    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    res.status(httpStatus.badRequest).json(createErrorResponse(validation.err?.message || 'Invalid data'));
     return;
   }
   const result = await billingService.createInvoice(validation.value, req.auth!.staffId);
-  sendResult(res, result, 201, 'Invoice created successfully');
+  sendResult(res, result, httpStatus.created, 'Invoice created successfully');
 };
 
 export const listInvoices = async (req: Request, res: Response) => {
@@ -29,11 +30,11 @@ export const getInvoice = async (req: Request, res: Response) => {
 export const recordPayment = async (req: Request, res: Response) => {
   const validation = ValidationHelper.validateObject<RecordPaymentDto>(req.body, recordPaymentSchema);
   if (validation.err || !validation.value) {
-    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    res.status(httpStatus.badRequest).json(createErrorResponse(validation.err?.message || 'Invalid data'));
     return;
   }
   const result = await billingService.recordPayment(req.params.id as string, validation.value, req.auth!.staffId);
-  sendResult(res, result, 201, 'Payment recorded successfully');
+  sendResult(res, result, httpStatus.created, 'Payment recorded successfully');
 };
 
 export const listPayments = async (req: Request, res: Response) => {

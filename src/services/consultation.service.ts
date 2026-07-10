@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Result } from '../helpers/result.helpers';
 import { AppError } from '../helpers/http.helpers';
 import { consultationRepository } from '../repositories/consultation.repository';
@@ -49,7 +50,7 @@ class ConsultationService {
   async update(id: string, data: UpdateConsultationDto): Promise<Result<IConsultation>> {
     const updated = await consultationRepository.updateById(id, data);
     if (updated.err) return Result.error(updated.err);
-    if (!updated.value) return Result.error(new AppError('Consultation not found', 404));
+    if (!updated.value) return Result.error(new AppError('Consultation not found', httpStatus.notFound));
 
     if (data.outcome) {
       await encounterRepository.updateById(String(updated.value.encounter), {
@@ -76,7 +77,7 @@ class ConsultationService {
   async getById(id: string): Promise<Result<IConsultation>> {
     const found = await consultationRepository.findById(id);
     if (found.err) return Result.error(found.err);
-    if (!found.value) return Result.error(new AppError('Consultation not found', 404));
+    if (!found.value) return Result.error(new AppError('Consultation not found', httpStatus.notFound));
     return Result.value(found.value);
   }
 

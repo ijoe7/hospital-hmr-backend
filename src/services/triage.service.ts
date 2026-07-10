@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Result } from '../helpers/result.helpers';
 import { AppError } from '../helpers/http.helpers';
 import { triageRepository } from '../repositories/triage.repository';
@@ -65,7 +66,7 @@ class TriageService {
   async getForEncounter(encounterId: string): Promise<Result<ITriage>> {
     const found = await triageRepository.findOne({ encounter: encounterId } as any);
     if (found.err) return Result.error(found.err);
-    if (!found.value) return Result.error(new AppError('No triage record for this encounter', 404));
+    if (!found.value) return Result.error(new AppError('No triage record for this encounter', httpStatus.notFound));
     return Result.value(found.value);
   }
 }

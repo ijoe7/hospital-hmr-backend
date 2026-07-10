@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Result } from '../helpers/result.helpers';
 import { AppError } from '../helpers/http.helpers';
 import { parsePagination, PaginatedResult } from '../helpers/pagination.helper';
@@ -16,7 +17,7 @@ class PharmacyService {
   async createPrescription(data: CreatePrescriptionDto, doctorId: string): Promise<Result<IPrescription>> {
     const encounter = await encounterRepository.findById(data.encounter);
     if (encounter.err) return Result.error(encounter.err);
-    if (!encounter.value) return Result.error(new AppError('Encounter not found', 404));
+    if (!encounter.value) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
 
     return prescriptionRepository.create({
       encounter: data.encounter,
@@ -35,7 +36,7 @@ class PharmacyService {
     const found = await prescriptionRepository.findById(id);
     if (found.err) return Result.error(found.err);
     const prescription = found.value;
-    if (!prescription) return Result.error(new AppError('Prescription not found', 404));
+    if (!prescription) return Result.error(new AppError('Prescription not found', httpStatus.notFound));
     if (prescription.status !== PrescriptionStatus.PENDING_REVIEW) {
       return Result.error(new AppError(`Prescription is already ${prescription.status}`));
     }
@@ -96,13 +97,13 @@ class PharmacyService {
     const found = await prescriptionRepository.findById(id);
     if (found.err) return Result.error(found.err);
     const prescription = found.value;
-    if (!prescription) return Result.error(new AppError('Prescription not found', 404));
+    if (!prescription) return Result.error(new AppError('Prescription not found', httpStatus.notFound));
 
     if (prescription.status === PrescriptionStatus.DISPENSED) {
-      return Result.error(new AppError('Prescription already dispensed', 409));
+      return Result.error(new AppError('Prescription already dispensed', httpStatus.conflict));
     }
     if (prescription.paymentStatus === PaymentStatus.PENDING) {
-      return Result.error(new AppError('Medications have not been paid for. Patient should pay at the reception and present the receipt.', 402));
+      return Result.error(new AppError('Medications have not been paid for. Patient should pay at the reception and present the receipt.', httpStatus.paymentRequired));
     }
     if (!prescription.invoice) {
       return Result.error(new AppError('Prescription has not been reviewed/priced yet'));
@@ -124,7 +125,7 @@ class PharmacyService {
         { new: true }
       ).exec();
       if (!stocked) {
-        return Result.error(new AppError(`Insufficient stock for ${item.drugName}`, 409));
+        return Result.error(new AppError(`Insufficient stock for ${item.drugName}`, httpStatus.conflict));
       }
     }
 
@@ -161,7 +162,7 @@ class PharmacyService {
   async getPrescription(id: string): Promise<Result<IPrescription>> {
     const found = await prescriptionRepository.findById(id);
     if (found.err) return Result.error(found.err);
-    if (!found.value) return Result.error(new AppError('Prescription not found', 404));
+    if (!found.value) return Result.error(new AppError('Prescription not found', httpStatus.notFound));
     return Result.value(found.value);
   }
 
@@ -184,7 +185,7 @@ class PharmacyService {
         { $inc: { stockQuantity: adjustment } },
         { new: true }
       ).exec();
-      if (!drug) return Result.error(new AppError('Drug not found or insufficient stock for adjustment', 409));
+      if (!drug) return Result.error(new AppError('Drug not found or insufficient stock for adjustment', httpStatus.conflict));
       return Result.value(drug);
     } catch (error) {
       return Result.error(error as Error);

@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { ValidationHelper } from '../helpers/validation.helper';
@@ -15,30 +16,30 @@ import { StaffRole } from '../types/enums';
 export const registerStaff = async (req: Request, res: Response) => {
   const validation = ValidationHelper.validateObject<RegisterStaffDto>(req.body, registerStaffSchema);
   if (validation.err || !validation.value) {
-    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    res.status(httpStatus.badRequest).json(createErrorResponse(validation.err?.message || 'Invalid data'));
     return;
   }
   const data = validation.value;
 
   const existing = await staffRepository.findByEmail(data.email);
   if (existing.err) {
-    res.status(500).json(createErrorResponse(existing.err.message));
+    res.status(httpStatus.serverError).json(createErrorResponse(existing.err.message));
     return;
   }
   if (existing.value) {
-    res.status(409).json(createErrorResponse('Staff with this email already exists'));
+    res.status(httpStatus.conflict).json(createErrorResponse('Staff with this email already exists'));
     return;
   }
 
   const hashedPassword = await bcrypt.hash(data.password, 10);
   const created = await staffRepository.create({ ...data, password: hashedPassword });
   if (created.err || !created.value) {
-    res.status(500).json(createErrorResponse(created.err?.message || 'Failed to create staff'));
+    res.status(httpStatus.serverError).json(createErrorResponse(created.err?.message || 'Failed to create staff'));
     return;
   }
 
   const staff = created.value;
-  res.status(201).json(
+  res.status(httpStatus.created).json(
     createSuccessResponse(
       {
         id: staff._id,
@@ -58,25 +59,25 @@ export const registerStaff = async (req: Request, res: Response) => {
 export const login = async (req: Request, res: Response) => {
   const validation = ValidationHelper.validateObject<LoginDto>(req.body, loginSchema);
   if (validation.err || !validation.value) {
-    res.status(400).json(createErrorResponse(validation.err?.message || 'Invalid data'));
+    res.status(httpStatus.badRequest).json(createErrorResponse(validation.err?.message || 'Invalid data'));
     return;
   }
   const { email, password } = validation.value;
 
   const found = await staffRepository.findByEmail(email);
   if (found.err) {
-    res.status(500).json(createErrorResponse(found.err.message));
+    res.status(httpStatus.serverError).json(createErrorResponse(found.err.message));
     return;
   }
   const staff = found.value;
   if (!staff || !staff.isActive) {
-    res.status(401).json(createErrorResponse('Invalid email or password'));
+    res.status(httpStatus.unauthorized).json(createErrorResponse('Invalid email or password'));
     return;
   }
 
   const passwordMatch = await bcrypt.compare(password, staff.password);
   if (!passwordMatch) {
-    res.status(401).json(createErrorResponse('Invalid email or password'));
+    res.status(httpStatus.unauthorized).json(createErrorResponse('Invalid email or password'));
     return;
   }
 
@@ -88,11 +89,11 @@ export const login = async (req: Request, res: Response) => {
 
   const saved = await tokenRepository.upsertForStaff(String(staff._id), token, expiresAt);
   if (saved.err) {
-    res.status(500).json(createErrorResponse(saved.err.message));
+    res.status(httpStatus.serverError).json(createErrorResponse(saved.err.message));
     return;
   }
 
-  res.status(200).json(
+  res.status(httpStatus.ok).json(
     createSuccessResponse(
       {
         token,
@@ -118,17 +119,17 @@ export const logout = async (req: Request, res: Response) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
   if (!token) {
-    res.status(400).json(createErrorResponse('Access token is missing'));
+    res.status(httpStatus.badRequest).json(createErrorResponse('Access token is missing'));
     return;
   }
 
   const deleted = await tokenRepository.deleteByToken(token);
   if (deleted.err) {
-    res.status(500).json(createErrorResponse(deleted.err.message));
+    res.status(httpStatus.serverError).json(createErrorResponse(deleted.err.message));
     return;
   }
 
-  res.status(200).json(createSuccessResponse(null, 'Logged out successfully'));
+  res.status(httpStatus.ok).json(createSuccessResponse(null, 'Logged out successfully'));
 };
 
 /**
@@ -136,20 +137,20 @@ export const logout = async (req: Request, res: Response) => {
  */
 export const me = async (req: Request, res: Response) => {
   if (!req.auth) {
-    res.status(401).json(createErrorResponse('Not authenticated'));
+    res.status(httpStatus.unauthorized).json(createErrorResponse('Not authenticated'));
     return;
   }
   const found = await staffRepository.findById(req.auth.staffId);
   if (found.err) {
-    res.status(500).json(createErrorResponse(found.err.message));
+    res.status(httpStatus.serverError).json(createErrorResponse(found.err.message));
     return;
   }
   if (!found.value) {
-    res.status(404).json(createErrorResponse('Staff not found'));
+    res.status(httpStatus.notFound).json(createErrorResponse('Staff not found'));
     return;
   }
   const staff = found.value;
-  res.status(200).json(
+  res.status(httpStatus.ok).json(
     createSuccessResponse({
       id: staff._id,
       email: staff.email,

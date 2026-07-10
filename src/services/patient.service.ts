@@ -1,3 +1,4 @@
+import { httpStatus } from '../helpers/httpStatus.utils';
 import { Result } from '../helpers/result.helpers';
 import { AppError } from '../helpers/http.helpers';
 import { generateHospitalNumber } from '../helpers/hospitalNumber.helper';
@@ -30,7 +31,7 @@ class PatientService {
   async getById(id: string): Promise<Result<IPatient>> {
     const found = await patientRepository.findById(id);
     if (found.err) return Result.error(found.err);
-    if (!found.value) return Result.error(new AppError('Patient not found', 404));
+    if (!found.value) return Result.error(new AppError('Patient not found', httpStatus.notFound));
     return Result.value(found.value);
   }
 
@@ -41,7 +42,7 @@ class PatientService {
   async update(id: string, data: Partial<IPatient>): Promise<Result<IPatient>> {
     const updated = await patientRepository.updateById(id, data);
     if (updated.err) return Result.error(updated.err);
-    if (!updated.value) return Result.error(new AppError('Patient not found', 404));
+    if (!updated.value) return Result.error(new AppError('Patient not found', httpStatus.notFound));
     return Result.value(updated.value);
   }
 }

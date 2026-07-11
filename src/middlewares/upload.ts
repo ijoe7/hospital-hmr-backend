@@ -1,5 +1,5 @@
 import { httpStatus } from '../helpers/httpStatus.utils';
-import multer from 'multer';
+import multer, { MulterError } from 'multer';
 import path from 'path';
 import { Request, Response, NextFunction } from 'express';
 import { createErrorResponse } from '../helpers/response.utils';
@@ -30,7 +30,7 @@ export const handleUploadError = (err: unknown, req: Request, res: Response, nex
     return;
   }
 
-  if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+  if (err instanceof MulterError && (err as any).code === 'LIMIT_FILE_SIZE') {
     res.status(httpStatus.payloadTooLarge).json(createErrorResponse('File size must not exceed 10MB'));
     return;
   }

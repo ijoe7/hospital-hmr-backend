@@ -8,7 +8,7 @@ import { ILabOrder } from '../models/labOrder.model';
 import { ILabResult } from '../models/labResult.model';
 import { encounterRepository } from '../repositories/encounter.repository';
 import { CreateLabOrderDto, EnterLabResultDto } from '../dtos/lab.dto';
-import { InvoiceItemCategory, LabOrderStatus, PaymentStatus, ResultFlag } from '../types/enums';
+import { EncounterType, InvoiceItemCategory, LabOrderStatus, PaymentStatus } from '../types/enums';
 
 class LabService {
   /**
@@ -85,11 +85,17 @@ class LabService {
     const order = found.value;
     if (!order) return Result.error(new AppError('Lab order not found', httpStatus.notFound));
 
-    if (order.paymentStatus === PaymentStatus.PENDING) {
-      return Result.error(new AppError('Lab tests have not been paid for. Patient should pay at the reception.', httpStatus.paymentRequired));
-    }
-    if (order.status !== LabOrderStatus.PAID) {
+    const preSampleStatuses = [LabOrderStatus.ORDERED, LabOrderStatus.AWAITING_PAYMENT, LabOrderStatus.PAID];
+    if (!preSampleStatuses.includes(order.status)) {
       return Result.error(new AppError(`Cannot collect sample for order in status: ${order.status}`));
+    }
+    if (order.paymentStatus === PaymentStatus.PENDING) {
+      // Emergency visits are treated first and billed at exit
+      const encounter = await encounterRepository.findById(String(order.encounter));
+      if (encounter.err) return Result.error(encounter.err);
+      if (encounter.value?.type !== EncounterType.EMERGENCY) {
+        return Result.error(new AppError('Lab tests have not been paid for. Patient should pay at the reception.', httpStatus.paymentRequired));
+      }
     }
 
     const updated = await labOrderRepository.updateById(orderId, {

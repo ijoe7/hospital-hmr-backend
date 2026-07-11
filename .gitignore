@@ -40,3 +40,6 @@ dist
 .vscode
 .idea
 .DS_Store
+
+# Files
+docs

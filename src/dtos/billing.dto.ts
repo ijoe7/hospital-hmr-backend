@@ -26,6 +26,14 @@ export const createInvoiceSchema = Joi.object<CreateInvoiceDto>({
   discount: Joi.number().min(0)
 });
 
+export interface WaiveInvoiceDto {
+  reason: string;
+}
+
+export const waiveInvoiceSchema = Joi.object<WaiveInvoiceDto>({
+  reason: Joi.string().trim().min(5).required()
+});
+
 export interface RecordPaymentDto {
   amount: number;
   method: PaymentMethod;

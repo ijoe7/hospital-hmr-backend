@@ -8,7 +8,7 @@ import { billingService } from './billing.service';
 import { Encounter, IEncounter } from '../models/encounter.model';
 import { IInvoice } from '../models/invoice.model';
 import { OpenEncounterDto } from '../dtos/encounter.dto';
-import { EncounterStatus, InvoiceItemCategory, PaymentStatus } from '../types/enums';
+import { EncounterStatus, EncounterType, InvoiceItemCategory, PaymentStatus } from '../types/enums';
 
 class EncounterService {
   /**
@@ -92,17 +92,71 @@ class EncounterService {
     return encounterRepository.paginate(filter, parsePagination(query));
   }
 
+  /**
+   * Admin correction tool — validated so a correction can never put the
+   * visit into a state that breaks the flow:
+   *  - closed/cancelled encounters are terminal
+   *  - 'closed' must go through close() so billing clearance applies
+   *  - statuses past registration require the consultation fee to be
+   *    settled (except emergency treat-first visits)
+   */
   async updateStatus(id: string, status: EncounterStatus): Promise<Result<IEncounter>> {
+    const found = await encounterRepository.findById(id);
+    if (found.err) return Result.error(found.err);
+    const encounter = found.value;
+    if (!encounter) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
+
+    if (encounter.status === EncounterStatus.CLOSED || encounter.status === EncounterStatus.CANCELLED) {
+      return Result.error(new AppError(`Encounter is ${encounter.status} and can no longer be modified`, httpStatus.conflict));
+    }
+    if (status === EncounterStatus.CLOSED) {
+      return Result.error(new AppError('Use POST /api/encounters/:id/close — billing clearance applies before closing'));
+    }
+
+    const requiresSettledConsultation = [
+      EncounterStatus.IN_TRIAGE,
+      EncounterStatus.AWAITING_CONSULTATION,
+      EncounterStatus.IN_CONSULTATION,
+      EncounterStatus.AWAITING_RESULTS,
+      EncounterStatus.ADMITTED,
+      EncounterStatus.DISCHARGED
+    ];
+    if (
+      requiresSettledConsultation.includes(status) &&
+      encounter.type !== EncounterType.EMERGENCY &&
+      encounter.consultationPaymentStatus === PaymentStatus.PENDING
+    ) {
+      return Result.error(new AppError(
+        `Cannot move encounter to '${status}' — the consultation fee has not been paid or waived`,
+        httpStatus.paymentRequired
+      ));
+    }
+
     const updated = await encounterRepository.updateById(id, { status });
-    if (updated.err) return Result.error(updated.err);
-    if (!updated.value) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
+    if (updated.err || !updated.value) {
+      return Result.error(updated.err || new Error('Failed to update encounter status'));
+    }
     return Result.value(updated.value);
   }
 
+  /**
+   * Billing clearance: a visit cannot be closed while it has unpaid
+   * invoices — the patient settles (or the cashier waives) at the exit
+   * desk. This is what makes the emergency treat-first flow safe.
+   */
   async close(id: string): Promise<Result<IEncounter>> {
     const found = await encounterRepository.findById(id);
     if (found.err) return Result.error(found.err);
     if (!found.value) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
+
+    const unpaid = await billingService.unpaidForEncounter(id);
+    if (unpaid.err || !unpaid.value) return Result.error(unpaid.err || new Error('Failed to check billing clearance'));
+    if (unpaid.value.count > 0) {
+      return Result.error(new AppError(
+        `Billing not cleared — ${unpaid.value.count} unpaid invoice(s) with outstanding balance of ${unpaid.value.totalBalance}. Collect payment or waive at the cashier before closing.`,
+        httpStatus.conflict
+      ));
+    }
 
     const updated = await encounterRepository.updateById(id, {
       status: EncounterStatus.CLOSED,
@@ -122,6 +176,13 @@ class EncounterService {
     if (!encounter) return Result.error(new AppError('Encounter not found', httpStatus.notFound));
     if (encounter.status === EncounterStatus.CLOSED || encounter.status === EncounterStatus.CANCELLED) {
       return Result.error(new AppError('Encounter is closed'));
+    }
+    // Emergencies are treated first and billed at exit — care is never
+    // gated on payment (National Health Act: emergency treatment cannot
+    // be refused). Invoices still accrue and must be settled or waived
+    // before the encounter can be closed.
+    if (encounter.type === EncounterType.EMERGENCY) {
+      return Result.value(encounter);
     }
     if (encounter.consultationPaymentStatus === PaymentStatus.PENDING) {
       return Result.error(new AppError('Consultation fee has not been paid. Patient should pay at the reception.', httpStatus.paymentRequired));

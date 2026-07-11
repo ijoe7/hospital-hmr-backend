@@ -12,6 +12,7 @@ router.post('/invoices', authorize(StaffRole.CASHIER, StaffRole.FRONT_DESK), bil
 router.get('/invoices', authorize(StaffRole.CASHIER, StaffRole.FRONT_DESK, StaffRole.MANAGEMENT), billingController.listInvoices);
 router.get('/invoices/:id', authorize(StaffRole.CASHIER, StaffRole.FRONT_DESK, StaffRole.PHARMACIST, StaffRole.LAB_SCIENTIST), billingController.getInvoice);
 router.post('/invoices/:id/payments', authorize(StaffRole.CASHIER), billingController.recordPayment);
+router.post('/invoices/:id/waive', authorize(StaffRole.MANAGEMENT), billingController.waiveInvoice);
 router.get('/payments', authorize(StaffRole.CASHIER, StaffRole.MANAGEMENT), billingController.listPayments);
 router.post('/invoices/:id/claims', authorize(StaffRole.CASHIER), billingController.submitClaim);
 

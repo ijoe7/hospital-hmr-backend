@@ -10,7 +10,7 @@ import { IDispensing } from '../models/dispensing.model';
 import { Drug, IDrug } from '../models/drug.model';
 import { CreatePrescriptionDto, ReviewPrescriptionDto, CreateDrugDto } from '../dtos/pharmacy.dto';
 import { CreateInvoiceDto } from '../dtos/billing.dto';
-import { InvoiceItemCategory, PaymentStatus, PrescriptionStatus } from '../types/enums';
+import { EncounterType, InvoiceItemCategory, PaymentStatus, PrescriptionStatus } from '../types/enums';
 
 class PharmacyService {
   /** Doctor writes the e-prescription. No prices yet — pharmacy prices it at review. */
@@ -102,11 +102,16 @@ class PharmacyService {
     if (prescription.status === PrescriptionStatus.DISPENSED) {
       return Result.error(new AppError('Prescription already dispensed', httpStatus.conflict));
     }
-    if (prescription.paymentStatus === PaymentStatus.PENDING) {
-      return Result.error(new AppError('Medications have not been paid for. Patient should pay at the reception and present the receipt.', httpStatus.paymentRequired));
-    }
     if (!prescription.invoice) {
       return Result.error(new AppError('Prescription has not been reviewed/priced yet'));
+    }
+    if (prescription.paymentStatus === PaymentStatus.PENDING) {
+      // Emergency visits are treated first and billed at exit
+      const encounter = await encounterRepository.findById(String(prescription.encounter));
+      if (encounter.err) return Result.error(encounter.err);
+      if (encounter.value?.type !== EncounterType.EMERGENCY) {
+        return Result.error(new AppError('Medications have not been paid for. Patient should pay at the reception and present the receipt.', httpStatus.paymentRequired));
+      }
     }
 
     // Unit prices come from the invoice the pharmacist created at review

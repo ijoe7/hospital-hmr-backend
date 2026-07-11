@@ -4,6 +4,7 @@ import { AppError } from '../helpers/http.helpers';
 import { generateInvoiceNumber } from '../helpers/hospitalNumber.helper';
 import { parsePagination, PaginatedResult } from '../helpers/pagination.helper';
 import { invoiceRepository, paymentRepository } from '../repositories/billing.repository';
+import { auditLogRepository } from '../repositories/auditLog.repository';
 import { Invoice, IInvoice } from '../models/invoice.model';
 import { IPayment } from '../models/payment.model';
 import { Encounter } from '../models/encounter.model';
@@ -93,32 +94,84 @@ class BillingService {
     }
 
     if (status === InvoiceStatus.PAID) {
-      await this.propagateInvoicePaid(updated.value);
+      await this.propagateInvoiceSettled(updated.value, PaymentStatus.PAID);
     }
 
     return Result.value({ payment: paymentResult.value, invoice: updated.value });
   }
 
-  /** Unlock the services this invoice was billing. */
-  private async propagateInvoicePaid(invoice: IInvoice): Promise<void> {
+  /**
+   * Admin/management waives an invoice (indigent patient, staff,
+   * emergency write-off). The balance is forgiven — never collected —
+   * and gated services unlock just like full payment. Every waiver is
+   * audit-logged with who, why, and how much.
+   */
+  async waiveInvoice(invoiceId: string, reason: string, staffId: string, ipAddress?: string): Promise<Result<IInvoice>> {
+    const found = await invoiceRepository.findById(invoiceId);
+    if (found.err) return Result.error(found.err);
+    const invoice = found.value;
+    if (!invoice) return Result.error(new AppError('Invoice not found', httpStatus.notFound));
+    if (invoice.status === InvoiceStatus.PAID || invoice.status === InvoiceStatus.WAIVED) {
+      return Result.error(new AppError(`Invoice is already ${invoice.status}`, httpStatus.conflict));
+    }
+
+    const amountWaived = invoice.balance;
+    const updated = await invoiceRepository.updateById(invoiceId, { status: InvoiceStatus.WAIVED, balance: 0 });
+    if (updated.err || !updated.value) {
+      return Result.error(updated.err || new Error('Failed to waive invoice'));
+    }
+
+    await this.propagateInvoiceSettled(updated.value, PaymentStatus.WAIVED);
+
+    await auditLogRepository.create({
+      staff: staffId,
+      action: 'invoice.waive',
+      entityType: 'Invoice',
+      entityId: invoice._id,
+      metadata: { reason, invoiceNumber: invoice.invoiceNumber, amountWaived },
+      ipAddress
+    });
+
+    return Result.value(updated.value);
+  }
+
+  /** Unpaid bills for a visit — used by the billing-clearance gate at encounter close. */
+  async unpaidForEncounter(encounterId: string): Promise<Result<{ count: number; totalBalance: number }>> {
+    try {
+      const unpaid = await Invoice.find({
+        encounter: encounterId,
+        status: { $in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIALLY_PAID] }
+      }).exec();
+      const totalBalance = unpaid.reduce((sum, invoice) => sum + invoice.balance, 0);
+      return Result.value({ count: unpaid.length, totalBalance });
+    } catch (error) {
+      return Result.error(error as Error);
+    }
+  }
+
+  /** Unlock the services this invoice was billing (settled = paid or waived). */
+  private async propagateInvoiceSettled(invoice: IInvoice, settled: PaymentStatus): Promise<void> {
     const categories = new Set(invoice.items.map((item) => item.category));
 
     if (categories.has(InvoiceItemCategory.CONSULTATION)) {
       await Encounter.updateMany(
         { invoice: invoice._id },
-        { consultationPaymentStatus: PaymentStatus.PAID }
+        { consultationPaymentStatus: settled }
       ).exec();
     }
     if (categories.has(InvoiceItemCategory.LABORATORY)) {
+      await LabOrder.updateMany({ invoice: invoice._id }, { paymentStatus: settled }).exec();
+      // Move to 'paid' only if the order hasn't progressed yet —
+      // in emergencies the sample may be collected before payment
       await LabOrder.updateMany(
-        { invoice: invoice._id },
-        { paymentStatus: PaymentStatus.PAID, status: LabOrderStatus.PAID }
+        { invoice: invoice._id, status: { $in: [LabOrderStatus.ORDERED, LabOrderStatus.AWAITING_PAYMENT] } },
+        { status: LabOrderStatus.PAID }
       ).exec();
     }
     if (categories.has(InvoiceItemCategory.PHARMACY)) {
       await Prescription.updateMany(
         { invoice: invoice._id },
-        { paymentStatus: PaymentStatus.PAID }
+        { paymentStatus: settled }
       ).exec();
     }
   }
